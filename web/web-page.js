@@ -12,6 +12,7 @@ const pageNode = document.querySelector('#page');
 const titleNode = document.querySelector('#page-title');
 const provenanceNode = document.querySelector('#page-provenance');
 const contentNode = document.querySelector('#page-content');
+const footerNode = document.querySelector('footer');
 
 function setError(message) {
     statusNode.textContent = message;
@@ -135,7 +136,121 @@ const pageParserPolicy = window.trustedTypes?.createPolicy(
     { createHTML: value => String(value) }
 );
 
-function sanitizeHtml(html) {
+function escapeHtmlText(value) {
+    return String(value)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+}
+
+function looksLikeMarkdown(text) {
+    return /(^|\n)\s{0,3}(#{1,6}\s+|```|>\s+|[-*+]\s+|\d+[.)]\s+)/m.test(text);
+}
+
+function renderInlineMarkdown(text) {
+    let escaped = escapeHtmlText(text);
+    escaped = escaped.replace(/`([^`]+)`/g, '<code>$1</code>');
+    escaped = escaped.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    escaped = escaped.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+    escaped = escaped.replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
+    escaped = escaped.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g,
+        '<a href="$2" rel="noopener noreferrer nofollow" target="_blank">$1</a>');
+    return escaped;
+}
+
+function markdownToHtml(markdown) {
+    const lines = String(markdown).replace(/\r\n?/g, '\n').split('\n');
+    const output = [];
+    let unordered = false;
+    let ordered = false;
+    let inCode = false;
+    let codeLines = [];
+
+    function closeLists() {
+        if (unordered) {
+            output.push('</ul>');
+            unordered = false;
+        }
+        if (ordered) {
+            output.push('</ol>');
+            ordered = false;
+        }
+    }
+
+    for (const line of lines) {
+        if (/^\s{0,3}```/.test(line)) {
+            closeLists();
+            if (inCode) {
+                output.push('<pre><code>' + escapeHtmlText(codeLines.join('\n')) + '</code></pre>');
+                codeLines = [];
+                inCode = false;
+            } else {
+                inCode = true;
+            }
+            continue;
+        }
+        if (inCode) {
+            codeLines.push(line);
+            continue;
+        }
+        const heading = line.match(/^(\s{0,3})(#{1,6})\s+(.+)$/);
+        if (heading) {
+            closeLists();
+            const level = heading[2].length;
+            output.push(`<h${level}>${renderInlineMarkdown(heading[3])}</h${level}>`);
+            continue;
+        }
+        const unorderedItem = line.match(/^(\s{0,3})[-*+]\s+(.+)$/);
+        if (unorderedItem) {
+            if (ordered) {
+                output.push('</ol>');
+                ordered = false;
+            }
+            if (!unordered) {
+                output.push('<ul>');
+                unordered = true;
+            }
+            output.push('<li>' + renderInlineMarkdown(unorderedItem[2]) + '</li>');
+            continue;
+        }
+        const orderedItem = line.match(/^(\s{0,3})\d+[.)]\s+(.+)$/);
+        if (orderedItem) {
+            if (unordered) {
+                output.push('</ul>');
+                unordered = false;
+            }
+            if (!ordered) {
+                output.push('<ol>');
+                ordered = true;
+            }
+            output.push('<li>' + renderInlineMarkdown(orderedItem[2]) + '</li>');
+            continue;
+        }
+        if (/^\s{0,3}>\s+/.test(line)) {
+            closeLists();
+            output.push('<blockquote><p>' + renderInlineMarkdown(line.replace(/^\s{0,3}>\s+/, '')) + '</p></blockquote>');
+            continue;
+        }
+        if (/^\s{0,3}((-{3,})|(_{3,})|(\*{3,}))\s*$/.test(line)) {
+            closeLists();
+            output.push('<hr>');
+            continue;
+        }
+        closeLists();
+        if (line.trim()) {
+            output.push('<p>' + renderInlineMarkdown(line) + '</p>');
+        }
+    }
+    closeLists();
+    if (inCode) {
+        output.push('<pre><code>' + escapeHtmlText(codeLines.join('\n')) + '</code></pre>');
+    }
+    return output.join('\n');
+}
+
+function sanitizeHtml(html, suppressedTitle) {
     const parser = new DOMParser();
     const parserInput = pageParserPolicy
         ? pageParserPolicy.createHTML(html)
@@ -181,18 +296,52 @@ function sanitizeHtml(html) {
         target.append(safe);
     }
 
-    for (const child of source.body.childNodes) appendNode(child, fragment);
+    let leadingDuplicate = null;
+    if (suppressedTitle) {
+        for (const child of source.body.childNodes) {
+            if (child.nodeType === Node.TEXT_NODE && !(child.textContent || '').trim()) continue;
+            if (child.nodeType === Node.ELEMENT_NODE
+                && /^H[1-6]$/.test(child.tagName)
+                && (child.textContent || '').trim() === suppressedTitle.trim()) {
+                leadingDuplicate = child;
+            }
+            break;
+        }
+    }
+    for (const child of source.body.childNodes) {
+        if (child === leadingDuplicate) continue;
+        appendNode(child, fragment);
+    }
     return fragment;
 }
 
 function renderPage(message) {
     titleNode.textContent = message.title || message.pageId;
-    const servingText = message.rehosted
-        ? `Re-hosted by ${message.hostUserId}`
-        : `Hosted by its verified owner`;
-    provenanceNode.textContent =
-        `${servingText} · PangeaNet owner ${message.ownerId}`;
-    contentNode.replaceChildren(sanitizeHtml(message.content));
+    if (message.ownerId === 'local-preview') {
+        provenanceNode.textContent = 'Local preview · no relay or signature verification';
+        if (footerNode) {
+            footerNode.textContent =
+                'Local preview only — no PangeaNet host or WebRTC relay is used.';
+        }
+    } else {
+        const servingText = message.rehosted
+            ? `Re-hosted by ${message.hostUserId}`
+            : `Hosted by its verified owner`;
+        provenanceNode.textContent =
+            `${servingText} · PangeaNet owner ${message.ownerId}`;
+        if (footerNode) {
+            footerNode.textContent =
+                'Content is delivered from a live PangeaNet client through an encrypted WebSocket relay. '
+                + 'The relay does not store the page.';
+        }
+    }
+    let renderedContent = message.content;
+    if (!/<[A-Za-z!/][^>]*>/.test(renderedContent) && looksLikeMarkdown(renderedContent)) {
+        renderedContent = markdownToHtml(renderedContent);
+    } else if (!/<[A-Za-z!/][^>]*>/.test(renderedContent)) {
+        renderedContent = `<p>${escapeHtmlText(renderedContent)}</p>`;
+    }
+    contentNode.replaceChildren(sanitizeHtml(renderedContent, message.title));
     document.title = `${message.title || message.pageId} · PangeaNet`;
     statusNode.hidden = true;
     pageNode.hidden = false;
@@ -414,6 +563,27 @@ function relaySocketUrl(relay, buildTrack) {
 
 async function start() {
     const params = new URLSearchParams(window.location.search);
+    const previewMode = params.get('preview');
+    const isLocalPreview = ['127.0.0.1', 'localhost', '[::1]', '::1']
+        .includes(window.location.hostname);
+    if (isLocalPreview && (previewMode === 'markdown' || previewMode === 'html')) {
+        const previewTitle = params.get('title') || 'Local PangeaNet Preview';
+        const previewContent = params.get('content') || (
+            previewMode === 'markdown'
+                ? '# Local PangeaNet Preview\n\n- Markdown item one\n- Markdown item two'
+                : '<h1>Local PangeaNet Preview</h1><p>HTML preview content</p>'
+        );
+        renderPage({
+            title: previewTitle,
+            ownerId: 'local-preview',
+            pageId: 'local-preview',
+            rehosted: false,
+            content: previewMode === 'markdown'
+                ? markdownToHtml(previewContent)
+                : previewContent
+        });
+        return;
+    }
     const ownerId = params.get('owner') || '';
     const pageId = params.get('page') || '';
     const rawTrack = params.get('track') || 'RELEASE';
