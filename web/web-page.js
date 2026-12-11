@@ -4,7 +4,8 @@ const FOUNDER_ID = 'd2aec2b075cc02d9';
 const FOUNDER_FINGERPRINT =
     'e727e88f5f16e0f30d0afb427fc9bf11dec816bbd74a2ee7d10dfcc2429746d8';
 const MAX_CONTENT_BYTES = 5 * 1024 * 1024;
-const MAX_PAGE_PAYLOAD_BYTES = MAX_CONTENT_BYTES + 64 * 1024;
+const MAX_KEY_PROOF_BYTES = 512 * 1024;
+const MAX_PAGE_PAYLOAD_BYTES = MAX_CONTENT_BYTES + 2 * MAX_KEY_PROOF_BYTES;
 const encoder = new TextEncoder();
 
 const statusNode = document.querySelector('#status');
@@ -82,12 +83,120 @@ function originSignaturePayload(proof) {
         + lengthPrefixed(proof.updatedAt);
 }
 
-async function verifyIdentityKey(userId, publicKey) {
+function canonicalJson(value) {
+    if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+    if (value && typeof value === 'object') {
+        return `{${Object.keys(value).sort()
+            .map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
+    }
+    return JSON.stringify(value);
+}
+
+async function verifyTransactionHash(transaction) {
+    if (!transaction || typeof transaction.timestamp !== 'string'
+        || !Number.isFinite(Date.parse(transaction.timestamp))) return false;
+    return transaction.transactionId === await sha256Text(canonicalJson({
+        from: transaction.fromUserId,
+        to: transaction.toUserId,
+        type: transaction.transactionType,
+        timestamp: transaction.timestamp,
+        data: transaction.data
+    }));
+}
+
+function bindingKey(binding) {
+    const rotations = binding?.rotations;
+    return Array.isArray(rotations) && rotations.length
+        ? rotations[rotations.length - 1]?.transaction?.data?.publicKey
+        : binding?.originalPublicKey;
+}
+
+async function verifyAdministratorProof(proof, administratorId, issuedAt, depth) {
+    if (depth > 12 || !proof?.binding) return null;
+    const key = bindingKey(proof.binding);
+    if (!await verifyIdentityKey(administratorId, key, proof.binding, depth + 1)) return null;
+    if (administratorId === FOUNDER_ID) return key;
+    const appointment = proof.appointment;
+    if (!appointment || appointment.transactionType !== 2
+        || appointment.toUserId !== administratorId
+        || appointment.fromUserId === administratorId
+        || appointment.data?.adminId !== appointment.fromUserId
+        || appointment.data?.action !== 'edit'
+        || appointment.data?.updatedFields?.isPangeaNetAdmin !== true
+        || Date.parse(appointment.timestamp) > issuedAt
+        || !await verifyTransactionHash(appointment)) return null;
+    const authorityKey = await verifyAdministratorProof(
+        proof.authority, appointment.fromUserId, Date.parse(appointment.timestamp), depth + 1);
+    if (!authorityKey || !await verifyRsaSignature(
+        `admin_edit|${appointment.fromUserId}|${administratorId}|${appointment.transactionId}`,
+        JSON.parse(appointment.signature), authorityKey)) return null;
+    return key;
+}
+
+async function verifyIdentityKey(userId, publicKey, binding = null, depth = 0) {
+    if (depth > 12 || typeof publicKey !== 'string' || publicKey.length > 16384) return false;
     if (userId === FOUNDER_ID) {
         const fingerprint = await crypto.subtle.digest('SHA-256', pemToDer(publicKey));
         return toHex(fingerprint) === FOUNDER_FINGERPRINT;
     }
-    return userId === await sha256Text(publicKey);
+    if (!binding) return userId === await sha256Text(publicKey);
+    if (binding.version !== 1 || binding.userId !== userId
+        || typeof binding.originalPublicKey !== 'string'
+        || !Array.isArray(binding.rotations) || binding.rotations.length > 128
+        || encoder.encode(JSON.stringify(binding)).length > MAX_KEY_PROOF_BYTES) return false;
+    let key = binding.originalPublicKey;
+    if (userId !== await sha256Text(key)) {
+        const checkpoint = binding.founderCheckpoint;
+        if (!checkpoint || checkpoint.transactionType !== 2
+            || checkpoint.fromUserId !== FOUNDER_ID || checkpoint.toUserId !== userId
+            || checkpoint.data?.adminId !== FOUNDER_ID || checkpoint.data?.action !== 'edit'
+            || checkpoint.data?.updatedFields?.isPangeaNetAdmin !== true
+            || checkpoint.data?.updatedFields?.authorityPublicKey !== key
+            || !await verifyIdentityKey(FOUNDER_ID, binding.founderPublicKey)
+            || !await verifyTransactionHash(checkpoint)
+            || !await verifyRsaSignature(
+                `admin_edit|${FOUNDER_ID}|${userId}|${checkpoint.transactionId}`,
+                JSON.parse(checkpoint.signature), binding.founderPublicKey)) return false;
+    }
+    let previousRotation = '';
+    for (const item of binding.rotations) {
+        const transaction = item.transaction;
+        const data = transaction?.data;
+        if (!transaction || transaction.transactionType !== 40 || transaction.urgent
+            || transaction.fromUserId !== userId || transaction.toUserId !== userId
+            || data?.version !== 1 || data.previousPublicKey !== key
+            || data.previousRotation !== previousRotation || data.publicKey === key
+            || typeof data.publicKey !== 'string' || !data.encryptedCredentials
+            || 'passwordHash' in data || 'passwordSalt' in data
+            || !await verifyTransactionHash(transaction)) return false;
+        const signatures = JSON.parse(transaction.signature);
+        const payload = `pangeanet.signing-key-rotation.v1|${transaction.transactionId}`;
+        if (!await verifyRsaSignature(payload, signatures.subject, data.publicKey)) return false;
+        if (data.reason === 'password_change') {
+            if (!await verifyRsaSignature(payload, signatures.previous, key)) return false;
+        } else if (data.reason === 'password_recovery') {
+            const approval = data.approval;
+            const issued = Date.parse(transaction.timestamp) / 1000;
+            if (!approval || approval.version !== 1 || approval.userId !== userId
+                || approval.publicKey !== data.publicKey || approval.previousPublicKey !== key
+                || approval.previousRotation !== previousRotation || !approval.requestId || !approval.tokenHash
+                || !Number.isSafeInteger(approval.createdAt) || !Number.isSafeInteger(approval.expiresAt)
+                || approval.createdAt <= 0 || issued < approval.createdAt || issued >= approval.expiresAt
+                || approval.expiresAt - approval.createdAt > 86400) return false;
+            const authorityKey = await verifyAdministratorProof(
+                item.authority, approval.adminId, approval.createdAt * 1000 + 999, depth + 1);
+            const approvalBody = { ...approval };
+            delete approvalBody.signature;
+            if (!authorityKey || !await verifyRsaSignature(
+                `pangeanet.password-recovery.v1|${canonicalJson(approvalBody)}`,
+                approval.signature, authorityKey)) return false;
+        } else {
+            return false;
+        }
+        key = data.publicKey;
+        previousRotation = transaction.transactionId;
+    }
+    return key === publicKey;
 }
 
 async function verifyRsaSignature(payloadText, signature, publicKey) {
@@ -115,7 +224,7 @@ async function verifyRsaSignature(payloadText, signature, publicKey) {
 async function verifyPage(message, buildTrack) {
     if (message.buildTrack !== buildTrack) return false;
     if (await sha256Text(message.content) !== message.contentHash) return false;
-    if (!await verifyIdentityKey(message.hostUserId, message.publicKey)
+    if (!await verifyIdentityKey(message.hostUserId, message.publicKey, message.keyBinding)
         || !await verifyRsaSignature(
             responseSignaturePayload(message), message.signature, message.publicKey)) {
         return false;
@@ -125,7 +234,7 @@ async function verifyPage(message, buildTrack) {
     if (!proof || proof.version !== 1 || proof.ownerId !== message.ownerId
         || proof.pageId !== message.pageId || proof.title !== message.title
         || proof.contentHash !== message.contentHash || proof.updatedAt !== message.updatedAt
-        || !await verifyIdentityKey(proof.ownerId, proof.publicKey)) {
+        || !await verifyIdentityKey(proof.ownerId, proof.publicKey, proof.keyBinding)) {
         return false;
     }
     return verifyRsaSignature(originSignaturePayload(proof), proof.signature, proof.publicKey);
