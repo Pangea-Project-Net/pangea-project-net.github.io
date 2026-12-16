@@ -55,6 +55,24 @@ PangeaNet generates a cryptographic identity for you behind the scenes. Your acc
 
 Enter your username and password, then click **Login**. If you've logged in before, PangeaNet will offer auto-login so you jump straight to the main window.
 
+### Changing a Password or Recovering a Signing Key
+
+For non-founder accounts, **User settings > Change Password and Rotate Signing
+Key** changes both the password and the account's signing key. It requires the
+current password and signing key. Your account ID and verification history stay
+the same; other devices need the replacement signing key before signing actions.
+
+If the password or signing key is unavailable, submit a **Forgot Password**
+request on the device you want to recover. An administrator approves that
+device's replacement key and gives you a complete `RESET-` token through a
+trusted external channel. Enter it on the same requesting device within
+24 hours. Old encrypted content cannot be recovered if its decryption key has
+been lost everywhere. The founder's pinned key uses a separate keystore process.
+
+The public-page viewer checks signed key-rotation proofs rather than assuming
+the current public key must always hash to the original account ID. Deploy the
+updated viewer together with clients supporting password/key rotation.
+
 ### Logging Out
 
 Click the **Logout** button at any time from the main window header. This ends your session and disconnects from the network. Your data stays on the device and will be ready when you log back in.
