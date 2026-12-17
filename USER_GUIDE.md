@@ -6,7 +6,7 @@ permalink: /user-guide/
 
 # PangeaNet — Starter Guide
 
-**Version:** 0.1.6 Alpha | **Last Updated:** October 8, 2026
+**Guide version:** 0.1.7 Alpha | **Last updated:** December 16, 2026
 
 Welcome to PangeaNet! This guide walks you through almost every feature available right now, from creating your account to sharing pages and participating in communities.
 
@@ -25,6 +25,7 @@ Welcome to PangeaNet! This guide walks you through almost every feature availabl
 9. [User Settings](#9-user-settings)
 10. [Updates](#10-updates)
 11. [Tips & Troubleshooting](#11-tips--troubleshooting)
+12. [Family & Verification](#12-family--verification)
 
 ---
 
@@ -45,7 +46,10 @@ If you don't have an account yet, click **Create Account** to create one.
 3. Create a **password** — this protects your account on this device.
 4. Click **Create Account**.
 
-PangeaNet generates a cryptographic identity for you behind the scenes. Your account is saved locally and recorded on the network's blockchain so it's recognized everywhere you log in.
+PangeaNet generates a cryptographic identity for you. Your account is saved
+locally and its identity is recorded on the network. Another device must
+synchronize the account and have the necessary credentials and keys available;
+network recognition alone does not guarantee access to encrypted content.
 
 > **Tip:** Choose a username you're happy with — it becomes part of your identity on the network and is harder to change later.
 
@@ -53,7 +57,13 @@ PangeaNet generates a cryptographic identity for you behind the scenes. Your acc
 
 ![Screenshot: Login dialog showing username and password fields](/images/screenshots/03-login-dialog.png)
 
-Enter your username and password, then click **Login**. If you've logged in before, PangeaNet will offer auto-login so you jump straight to the main window.
+Enter your username and password, then click **Login**. Select a previously
+used account from **Saved account** when available. **Remember me** controls
+whether the device remembers the account; do not enable it on a shared device
+unless you trust the people who can access that device.
+
+> **Screenshot placeholder:** Login dialog showing the saved-account selector
+> and Remember me option.
 
 ### Changing a Password or Recovering a Signing Key
 
@@ -90,9 +100,13 @@ After logging in you'll see the **main tile window** — a row of large buttons 
 | **Pages Manager** | Your personal pages |
 | **Communities** | Groups and shared spaces |
 | **Peers** | People connected to you on the network |
-| **Streaming** | Live streaming *(basic — improvements coming)* |
+| **Streaming Center** | Experimental streaming *(development paused)* |
 | **Settings** | Your account and device preferences |
 | **Cached Pages** | The Pages from users that you are re-hosting |
+| **Votes** | Proposals, ballots and representatives for eligible members |
+| **Family** | Family membership and approvals for eligible accounts |
+
+Some tiles depend on your account's permissions or trusted verification status.
 
 At the top of the window you'll also find:
 - **Logout** — logs you out of the application and brings up the login screen
@@ -140,6 +154,24 @@ Click the **Pages Manager** tile on the main window.
 
 Press **Ctrl+F** to open a search bar within the page editor and jump to matching text.
 
+### Attachments and audio
+
+Save a personal page first, then use **Attach File** or **Insert Audio** in
+the editor toolbar. Use **Page Files** to browse the page's files. Readers of
+a shared page can open **Page Files...**, select an available file and use
+**Save As...** to save a copy outside the attachment store. Audio can play
+inline when the format is supported.
+
+Downloads depend on the author's or a hosting peer's availability and your
+attachment download setting. Older attachments marked local-only may need to
+be reattached before sharing. Community-page attachments are not supported.
+
+> **Screenshot placeholder:** Page editor toolbar with Attach File, Insert
+> Audio and Page Files controls.
+>
+> **Screenshot placeholder:** Page Files dialog showing an attachment and
+> the Save As button.
+
 ### Organizing Pages
 
 All your pages are listed in the left panel of the Pages Window. Click any page in the list to open it. You can adjust page permissions from the right-click menu.
@@ -157,7 +189,8 @@ Each logged-in account has its own separate set of pages. Switching users shows 
 
 ## 4. Communities — Groups & Collaboration
 
-Communities are groups organized around shared interests, projects, or topics. Any user can create one; members can share pages within it according to roles and permissions.
+Communities are groups organized around shared interests, projects, or topics.
+Members can share pages within them according to roles and permissions.
 
 ### Opening Communities
 
@@ -188,7 +221,7 @@ Communities have their own set of shared pages. Moderators and the creator can a
 
 Community page access follows the community's permissions. People without access cannot download restricted community pages. Community page syncing is opt-in: use the **Auto-sync** checkbox in the community page window to choose whether pages sync automatically, or use **Sync from Peers** when you want to request a sync manually.
 
-![Screenshot: Community detail view showing the member list, role badges, and community pages](/images/screenshots/11-community-detail.png)
+> **Screenshot placeholder:** Community details showing members, roles and pages.
 
 When membership ends or a member is kicked or banned, that member's cached pages for the community are removed. Cached pages are also purged from non-members' devices if the community changes from public to non-public. Membership and moderator-role changes sync to connected peers without requiring an app restart. A configured welcome message is shown when someone joins or is approved.
 
@@ -206,7 +239,7 @@ Creators can edit the community name, description, and settings at any time. Com
 
 The **Votes** workspace lets you review proposals, cast ballots, manage representatives, and inspect voting history and rules for scopes you are eligible to participate in.
 
-![Screenshot placeholder: Votes workspace showing open proposals, voting history, and current rules](/images/screenshots/18-votes-workspace.png)
+> **Screenshot placeholder:** Votes workspace with proposals, voting history and rules.
 
 ### Proposals and voting
 
@@ -216,7 +249,7 @@ In Release builds, proposals run for **1–31 days** and use a **1–100% passin
 
 Open a proposal to review its details, then choose Yay or Nay and confirm your ballot in the final confirmation dialog. Recorded ballots cannot be edited.
 
-![Screenshot placeholder: Proposal reader comparing current and proposed rules, rationale, duration, and threshold](/images/screenshots/19-proposal-reader.png)
+> **Screenshot placeholder:** Proposal reader comparing the current and proposed rules.
 
 - A direct ballot **without a statement** is private from public observers.
 - Adding a statement makes your identity, choice, and statement public.
@@ -224,21 +257,23 @@ Open a proposal to review its details, then choose Yay or Nay and confirm your b
 
 Private ballots are **not fully anonymous**: the proposal author holds the key needed to decrypt private ballots and delegated proofs when finalizing the result. The author is therefore a trust and availability dependency.
 
-![Screenshot placeholder: Direct ballot form with Yay and Nay choices and optional statement](/images/screenshots/20-direct-ballot.png)
+> **Screenshot placeholder:** Direct ballot form with Yay, Nay and optional statement.
 
 ### Representatives and delegation
 
 Use the separate representative manager to choose a representative for a voting scope or review people represented by you. You may change your selection once every 24 hours. Representatives can choose another representative, so eligible voting weight can pass through multiple representatives. Cycles are rejected, and the same delegated vote cannot be counted twice on a proposal.
 
-![Screenshot placeholder: Representative manager showing scope selection and delegation relationships](/images/screenshots/21-representative-manager.png)
+> **Screenshot placeholder:** Representative manager showing delegation relationships.
 
 ### Results and rules history
 
 The Votes workspace includes voting history and current rules for your eligible scopes. Finalized proposals record their outcome and preserve the adopted rules revision and its history.
 
-![Screenshot placeholder: Voting history showing a finalized result and adopted rules revision](/images/screenshots/22-voting-history.png)
+> **Screenshot placeholder:** Voting history with a finalized result.
 
-**Validation note:** Governance has automated test coverage, but live multi-device validation—including proposal propagation, delegation changes, reconnect/catch-up, and author-offline behavior—is still pending. Treat this as an alpha feature. It has been tested on a smaller scale but not at a large scale.
+**Alpha note:** Governance has automated and manual acceptance coverage, but
+has not been validated at large scale. Keep the proposal author online through
+voting close while testing.
 
 ---
 
@@ -256,6 +291,23 @@ Click the **Peers** tile. You'll see a list of connected users, their display na
 
 Click on a peer in the list to see their shared pages. You can open and read any page they make available, and request content directly from their device.
 
+### Profiles, verified friends and blocking
+
+Select a peer and use **View Profile** to see fields that account shares with
+you. Use **Verify Identity** and follow the prompts to compare the displayed
+code with the other person through a trusted channel. **Add Friend** starts
+the mutual friendship flow; follow the prompts on both sides. A verified
+friend is different from a user you merely follow.
+
+Use the peer's block action to block an account. Blocking restricts profile,
+page and attachment access between the accounts; it does not erase public
+blockchain records or content already held elsewhere.
+
+> **Screenshot placeholder:** Peers & Network showing Verify Identity, Add
+> Friend and View Profile.
+>
+> **Screenshot placeholder:** Identity verification code confirmation.
+
 ### How You Connect to Peers
 
 PangeaNet handles connections automatically:
@@ -264,7 +316,8 @@ PangeaNet handles connections automatically:
 - **Different networks (internet)**: PangeaNet registers with a discovery server to help you find peers across the internet. Connection is usually automatic.
 - **Peer-to-peer mesh**: The more peers you connect to, the more your device participates in the mesh and learns about others.
 
-You don't need to configure anything. Just open the app and peers will appear as they connect.
+Open the app and allow time for peers to connect; discovery and connection
+availability vary by network.
 
 > **Note:** Direct connections depend on your network setup. If you're behind a restrictive corporate firewall or certain mobile networks, connection may be less reliable. PangeaNet can use relay-assisted connections when direct connectivity is unavailable, though NAT traversal can still be inconsistent on some networks.
 
@@ -302,7 +355,9 @@ Your follows and favorites are accessible from the Peers and Pages windows respe
 
 ### Getting a Share Link
 
-In the Pages window, open any page you've authored. Click **Copy Link** (or the share button). This copies a short **PN-PAGE code** to your clipboard — `PN-PAGE:*A hashed version of*username/page-title/pageId`.
+In the Pages window, open any page you've authored. Click **Copy Link** (or
+the share button). This copies a **PN-PAGE code** to your clipboard.
+Only people allowed to access the page can retrieve its content.
 
 ![Screenshot: Pages window with the Copy Link button highlighted in the toolbar](/images/screenshots/15-copy-link-button.png)
 
@@ -320,11 +375,28 @@ Share this code with anyone on PangeaNet.
 
 You can paste a PN-PAGE link directly into a page's rich-text editor. It becomes a clickable link — readers can click it to open that page without leaving the editor.
 
-### Images and Video in Shared Pages
+### Media and files in Shared Pages
 
 When you share a page that contains images or video, the files are transferred alongside the page content using PangeaNet's chunked file transfer system. Viewers see a placeholder while the files download, which automatically swaps in the real content once the transfer completes.
 
-![Screenshot: Page displayed with a download-progress placeholder where an image is still loading](/images/screenshots/17-image-loading-placeholder.png)
+> **Screenshot placeholder:** A shared page with attachment download progress.
+
+### Publish a public page to the web
+
+Verified members can publish an eligible public personal page for viewing in a
+browser:
+
+1. In Pages Manager, select the page and set its visibility to **Public** in
+   Permissions.
+2. Select **Publish to Web** and confirm. The browser link is copied to your
+   clipboard.
+3. Use **Web: Published** to **Copy Web Link** again or **Stop Publishing**.
+
+The page is available only while your client or a verified re-hosting client is
+online. Only publish content you intend to make public. This browser link is
+different from the in-app PN-PAGE code.
+
+> **Screenshot placeholder:** Publish to Web confirmation and published-page controls.
 
 ---
 
@@ -337,6 +409,22 @@ Clicking a feature tile brings its already-open window to the front.
 ### Account
 
 - **Display Name**: The friendly name shown to other users. You can update it here.
+
+### Profile and account privacy
+
+In Settings, find **Profile and Account Privacy**. Enable **Private account**
+to limit who can request your public personal pages, and choose which profile
+fields are shared with eligible viewers. You can also set a status message,
+choose an avatar and remove verified friends here. Private pages still require
+their explicit allowlist; changing privacy may take time to reach an offline
+linked device.
+
+Private mode is not anonymity: identity messages and public blockchain records
+may still identify you. Family relationships can also grant family heads access
+to member information; review the family screen before sharing.
+
+> **Screenshot placeholder:** Profile and Account Privacy settings with private
+> account, shared fields, avatar and verified friends.
 
 ### Device Settings
 
@@ -401,6 +489,39 @@ You can help other users update faster by enabling **Share Updates** in the upda
 If you're helping report an issue, click the **debug toggle** button in the main window header. This opens the Debug Console panel, which shows a live log of what the application is doing. You can share a log file from `logs/` in the application folder.
 
 For ease of use you can also check the share with the support team option. Which will allow system Admins to download your logs as needed, soon I'll have direct messaging in place and we can initiate a more live support chat system for any online Admin or other support users.
+
+---
+
+## 12. Family & Verification
+
+The **Family** tile appears for eligible, trusted-verified accounts. Family
+management also requires an available signing key. Verification indicates an
+application trust relationship; it is not legal identity, custody or
+third-party age verification.
+
+1. Open **Family** and choose **Create Family**, or select an existing family.
+2. A family head can choose **Add Existing Account**, enter its username or
+   account ID, role and relationship, and provide a date of birth for a
+   dependent when requested.
+3. The invited person must accept the specific invitation; both people must
+   compare and confirm their code through a trusted channel. Other required
+   family-head approvals must also be completed. A pending proposal is not yet
+   membership.
+4. Eligible heads can use **Create Child Account**, **Set Date of Birth** or
+   **Propose Removal**. Review pending changes under **Pending Authorizations
+   Requiring Your Approval** and choose **Approve** or **Reject**.
+
+The child and current family heads can access protected age information. Use
+a trusted process outside PangeaNet for legal responsibilities and custody.
+Both participants should use the current version for family consent flows.
+
+> **Screenshot placeholder:** Family Management with family selector,
+> members and pending authorizations.
+>
+> **Screenshot placeholder:** Add Existing Account dialog showing role and
+> relationship fields.
+>
+> **Screenshot placeholder:** Family invitation code comparison and approval.
 
 
 ---
